@@ -196,6 +196,8 @@ class PiFlowImitationBase(GaussianFlow):
         timesteps_dst = sampler.timesteps_dst
         nfe = len(timesteps)
 
+        x_t_src = timesteps[0] / self.num_timesteps * x_t_src
+
         pbar = tqdm_cls(None, total=len(timesteps)) if show_pbar else tqdm.tqdm(disable=True)
 
         # ========== Main sampling loop ==========

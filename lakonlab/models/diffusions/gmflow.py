@@ -507,6 +507,7 @@ class GMFlow(GMFlowMixin, GaussianFlow):
                 [guidance_scale]
             ).expand(num_batches).reshape([num_batches] + [1] * (x_t.dim() - 1))
 
+        x_t = timesteps[0] / self.num_timesteps * x_t
         if ndim == 5:  # (bs, c, t, h, w)
             x_t = x_t.permute(0, 2, 1, 3, 4)  # (bs, t, c, h, w)
 

@@ -8,7 +8,7 @@
     "megapixels": 1.0,
     "duration": 5.0,
     "steps": 2,
-    "seed": 1034413408
+    "seed": 321343536
   },
   {
     "label": "Distracted boyfriend",
@@ -19,7 +19,7 @@
     "megapixels": 1.0,
     "duration": 5.0,
     "steps": 2,
-    "seed": 1262275999
+    "seed": 204230207
   },
   {
     "label": "Woman yelling at cat",
@@ -30,6 +30,6 @@
     "megapixels": 1.0,
     "duration": 10.0,
     "steps": 2,
-    "seed": 14851915
+    "seed": 2033698451
   }
 ]

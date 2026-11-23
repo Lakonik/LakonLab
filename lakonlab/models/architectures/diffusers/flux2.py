@@ -306,10 +306,6 @@ class Flux2Transformer2DModel(_Flux2Transformer2DModelCache):
                             secondary_temb_state_dict[secondary_k] = v.clone()
                 state_dict.update(secondary_temb_state_dict)
 
-            if pretrained_dwd_head is not None:
-                state_dict.update(_load_cached_checkpoint(
-                    pretrained_dwd_head, map_location='cpu', logger=logger))
-
             load_full_state_dict(self, state_dict, logger=logger, assign=True)
             if pretrained_lora is not None:
                 if not isinstance(pretrained_lora, (list, tuple)):
@@ -325,6 +321,13 @@ class Flux2Transformer2DModel(_Flux2Transformer2DModelCache):
                     self.fuse_lora(lora_scale=pretrained_lora_scale_single, safe_fusing=True)
                     self.unload_lora()
                     self.requires_grad_(True)  # PEFT freezes the weights after fusing
+
+            if pretrained_dwd_head is not None:  # after the adapter, so its weights replace the fused ones
+                incompatible = self.load_state_dict(
+                    _load_cached_checkpoint(pretrained_dwd_head, map_location='cpu', logger=logger),
+                    strict=False, assign=True)
+                if incompatible.unexpected_keys:
+                    logger.warning(f'Unexpected DWD checkpoint keys: {incompatible.unexpected_keys}')
 
     @staticmethod
     def _prepare_latent_ids(latents):

@@ -15,18 +15,20 @@ class BaseDiffusionSD(BaseDiffusion):
                  *args,
                  critic=None,
                  tie_critic=False,
+                 strict_tie=False,
                  inference_only=False,
                  train_cfg=None,
                  test_cfg=None,
                  **kwargs):
         super().__init__(
-            *args, inference_only=inference_only, train_cfg=train_cfg, test_cfg=test_cfg, **kwargs)
+            *args, strict_tie=strict_tie, inference_only=inference_only, train_cfg=train_cfg, test_cfg=test_cfg,
+            **kwargs)
         if not inference_only:
             assert critic is not None
             critic.update(train_cfg=train_cfg, test_cfg=test_cfg)
             self.critic = build_module(critic)
             if tie_critic:
-                tie_untrained_submodules(self.critic, self.teacher, tie_tgt_lora_base_layer=True)
+                tie_untrained_submodules(self.critic, self.teacher, tie_tgt_lora_base_layer=True, strict=strict_tie)
             untie_all_parameters(
                 self.critic, self.teacher, untie_tgt_lora_base_layer=True, preserve_tied=tie_critic)
         else:

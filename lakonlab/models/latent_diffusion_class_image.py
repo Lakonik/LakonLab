@@ -59,12 +59,11 @@ class LatentDiffusionClassImageMixin:
         return args, cond_kwargs, bs
 
     @staticmethod
-    def _prepare_train_minibatch_test_kwargs(data, test_cfg):
+    def _prepare_train_minibatch_test_kwargs(data, labels, test_cfg):
         guidance_scale = test_cfg.get('guidance_scale', None)
         use_guidance = (guidance_scale is not None
                         and guidance_scale != 0.0 and guidance_scale != 1.0)
 
-        labels = data['labels']
         if use_guidance:
             test_kwargs = dict(class_labels=torch.cat([data['negative_labels'], labels], dim=0))
             test_kwargs.update(guidance_scale=guidance_scale)
@@ -166,12 +165,12 @@ class LatentDiffusionClassImage(LatentDiffusionClassImageMixin, BaseDiffusion):
 
             if 'teacher_kwargs' in parameters:
                 teacher_kwargs = self._prepare_train_minibatch_test_kwargs(
-                    data, self.train_cfg.get('teacher_test_cfg', dict()))
+                    data, diffusion_kwargs['class_labels'], self.train_cfg.get('teacher_test_cfg', dict()))
                 diffusion_kwargs.update(teacher_kwargs=teacher_kwargs)
 
             if 'teacher_kwargs_2' in parameters:
                 teacher_kwargs_2 = self._prepare_train_minibatch_test_kwargs(
-                    data, self.train_cfg.get('teacher_test_cfg_2', dict()))
+                    data, diffusion_kwargs['class_labels'], self.train_cfg.get('teacher_test_cfg_2', dict()))
                 diffusion_kwargs.update(teacher_kwargs_2=teacher_kwargs_2)
 
         if 'vae' in parameters and self.vae is not None:
@@ -211,17 +210,17 @@ class LatentDiffusionClassImageSD(LatentDiffusionClassImageMixin, BaseDiffusionS
 
         if 'teacher_kwargs' in parameters:
             teacher_kwargs = self._prepare_train_minibatch_test_kwargs(
-                data, self.train_cfg.get('teacher_test_cfg', dict()))
+                data, diffusion_kwargs['class_labels'], self.train_cfg.get('teacher_test_cfg', dict()))
             diffusion_kwargs.update(teacher_kwargs=teacher_kwargs)
 
         if 'teacher_kwargs_2' in parameters:
             teacher_kwargs_2 = self._prepare_train_minibatch_test_kwargs(
-                data, self.train_cfg.get('teacher_test_cfg_2', dict()))
+                data, diffusion_kwargs['class_labels'], self.train_cfg.get('teacher_test_cfg_2', dict()))
             diffusion_kwargs.update(teacher_kwargs_2=teacher_kwargs_2)
 
         assert 'critic' in parameters and 'critic_kwargs' in parameters and self.critic is not None
         critic_kwargs = self._prepare_train_minibatch_test_kwargs(
-            data, self.train_cfg.get('critic_test_cfg', dict()))
+            data, diffusion_kwargs['class_labels'], self.train_cfg.get('critic_test_cfg', dict()))
         diffusion_kwargs.update(
             critic=self.critic,
             critic_kwargs=critic_kwargs)

@@ -63,7 +63,7 @@ Follow the [root README](../README.md#installation) to install LakonLab, includi
 
 ### [pi-H3](../demo/example_pih3_pipeline.py)
 
-The following code generates a 10-second video with audio in 4 steps; set `NUM_STEPS = 2` for the 2-step model.
+The following code generates a 5-second video with audio in 4 steps; set `NUM_STEPS = 2` for the 2-step model.
 
 ```python
 import torch
@@ -78,8 +78,7 @@ from lakonlab.pipelines.pipeline_minimax_h3 import MiniMaxH3DWDBlocks
 from lakonlab.pipelines.utils import load_lakonlab_adapter
 
 NUM_STEPS = 4  # 2 or 4
-ADAPTER_NAME = f'pi_h3_{NUM_STEPS}step_dwd_adapter'
-MAX_RAW_T = {2: 0.93, 4: 0.96}[NUM_STEPS]
+ADAPTER_NAME = f'pi_h3_1_5_{NUM_STEPS}step_dwd_adapter'
 
 # load base pipeline (the VAE only encodes the keyframes, the DWD head decodes the pixels)
 manager = ComponentsManager()
@@ -106,9 +105,9 @@ for block in pipe.transformer.transformer_blocks[2:]:
 
 pipe.update_components(
     scheduler=FlowEulerODEScheduler(
-        num_train_timesteps=1, shift=12.0, max_raw_t=MAX_RAW_T, final_step_size_scale=0.6),
+        num_train_timesteps=1, shift=12.0, max_raw_t=1.0, final_step_size_scale=0.5),
     audio_scheduler=FlowEulerODEScheduler(
-        num_train_timesteps=1, shift=3.0, max_raw_t=MAX_RAW_T, final_step_size_scale=0.6))
+        num_train_timesteps=1, shift=3.0, max_raw_t=1.0, final_step_size_scale=0.5))
 
 pipe.to('cuda')
 
@@ -116,12 +115,19 @@ color_encoder = RGBColorEncoder(
     use_affine_norm=True, mean=(-0.03, -0.088, -0.188), std=(0.458, 0.448, 0.45)).cuda()
 
 # Text-to-video+audio example
-prompt = 'A red fox trotting through a snowy pine forest, snow crunching underfoot, birds chirping in the distance'
+prompt = ('integrated_multimodal_description: [Shot 1] Live-action, epic cinematic, a slow push-in through a dim, '
+          'dusty server room overgrown with thick cobwebs, a single ancient computer monitor glowing at the center of '
+          'the frame showing a progress bar stuck at "99%", a skeleton in an office chair slumped in front of it with '
+          'one bony finger still on the mouse, dust drifting through a shaft of cold light. A deep, gravelly '
+          'movie-trailer narrator (S1) says off-screen: <d>[English] In a world where your render outlived '
+          'you...</d>\n\noverall_soundscape: A low electrical hum, the slow creak of the office chair, and a single '
+          'cooling fan rattling and winding down.\n\nnon_diegetic_music: Ominous low brass and taiko drums build '
+          'slowly.')
 out = pipe(
     prompt=prompt,
     height=768,
     width=1344,
-    num_frames=243,  # 10 s at H3's fixed 24 fps, rounded up to 17n + 5
+    num_frames=124,  # 5 s at H3's fixed 24 fps, rounded to 17n + 5
     num_inference_steps=NUM_STEPS,
     generator=torch.Generator().manual_seed(42),
     output=['dwd_pixels', 'audio', 'sampling_rate'])
@@ -136,7 +142,7 @@ To condition on a first frame or a last frame, pass `image=...` or `last_image=.
 
 ### [Non-DWD pi-H3](../demo/example_pih3_vae_pipeline.py)
 
-We also release 2-step and 4-step non-DWD pi-H3 adapters (`pi_h3_2step_adapter` and `pi_h3_4step_adapter`), whose latents are decoded by the native H3 VAE. See [example_pih3_vae_pipeline.py](../demo/example_pih3_vae_pipeline.py) for usage.
+We also release 2-step and 4-step non-DWD pi-H3 adapters (`pi_h3_1_5_2step_adapter` and `pi_h3_1_5_4step_adapter`), whose latents are decoded by the native H3 VAE. See [example_pih3_vae_pipeline.py](../demo/example_pih3_vae_pipeline.py) for usage.
 
 ## Inference: Gradio App
 

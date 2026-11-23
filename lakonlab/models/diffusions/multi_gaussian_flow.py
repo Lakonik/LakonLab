@@ -210,6 +210,10 @@ class MultiGaussianFlow(nn.Module):
             raise ValueError('Joint sampling requires the same number of steps for every modality.')
         timesteps = [dict(zip(samplers, t)) for t in zip(*(sampler.timesteps for sampler in samplers.values()))]
 
+        x_t = {
+            name: value.float() * (samplers[name].timesteps[0] / self.num_timesteps)
+            for name, value in x_t.items()}
+
         pbar = tqdm_cls(None, total=len(timesteps)) if show_pbar else tqdm.tqdm(disable=True)
 
         step_id = -1

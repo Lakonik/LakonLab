@@ -672,10 +672,6 @@ class MiniMaxH3Transformer3DModel(_MiniMaxH3Transformer3DModelMod):
                 re.sub(r'\.folded_bias$', '.linear.bias', k.removeprefix('module.')): v
                 for k, v in state_dict.items()}
 
-            if pretrained_dwd_head is not None:
-                state_dict.update(_load_cached_checkpoint(
-                    pretrained_dwd_head, map_location='cpu', logger=logger))
-
             lora_state_dict = dict()
             if pretrained_adapter is not None:
                 adapter_state_dict = _load_cached_checkpoint(
@@ -693,6 +689,13 @@ class MiniMaxH3Transformer3DModel(_MiniMaxH3Transformer3DModelMod):
                 self.fuse_lora(lora_scale=pretrained_adapter_scale, safe_fusing=True)
                 self.unload_lora()
                 self.requires_grad_(True)  # PEFT freezes the weights after fusing
+
+            if pretrained_dwd_head is not None:  # after the adapter, so its weights replace the fused ones
+                incompatible = self.load_state_dict(
+                    _load_cached_checkpoint(pretrained_dwd_head, map_location='cpu', logger=logger),
+                    strict=False, assign=True)
+                if incompatible.unexpected_keys:
+                    logger.warning(f'Unexpected DWD checkpoint keys: {incompatible.unexpected_keys}')
 
     @staticmethod
     def patchify(latents, patch_size):

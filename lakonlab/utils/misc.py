@@ -141,21 +141,39 @@ def all_shapes_equal(tgt_module, src_module):
     return all(tgt_tensors[k].shape == src_tensors[k].shape for k in tgt_tensors)
 
 
-def tie_untrained_root_params(tgt_module, src_module):
+def tensors_equal(a, b):
+    # a meta target is a placeholder with no values to differ; bytewise comparison covers fp8
+    return a.dtype == b.dtype and a.shape == b.shape and not b.is_meta and (
+        a.is_meta or torch.equal(
+            a.reshape(-1).contiguous().view(torch.uint8), b.reshape(-1).contiguous().view(torch.uint8)))
+
+
+def all_values_equal(tgt_module, src_module):
+    tgt_tensors = dict(tgt_module.named_parameters())
+    tgt_tensors.update(tgt_module.named_buffers())
+    src_tensors = dict(src_module.named_parameters())
+    src_tensors.update(src_module.named_buffers())
+    return tgt_tensors.keys() == src_tensors.keys() and all(
+        tensors_equal(tgt_tensors[k], src_tensors[k]) for k in tgt_tensors)
+
+
+def tie_untrained_root_params(tgt_module, src_module, strict=False):
     for key, val in src_module._parameters.items():
         tgt_param = tgt_module._parameters.get(key, None)
         if (val is not None) \
                 and (tgt_param is not None) \
                 and (not val.requires_grad) \
                 and (not tgt_param.requires_grad) \
-                and tgt_param.shape == val.shape:
+                and tgt_param.shape == val.shape \
+                and (not strict or tensors_equal(tgt_param, val)):
             val.lakonlab_no_shard = True  # hint for FSDP to not shard this parameter
             tgt_module._parameters[key] = val
 
 
-def tie_untrained_submodules(tgt_module, src_module, tie_tgt_lora_base_layer=False):
+def tie_untrained_submodules(tgt_module, src_module, tie_tgt_lora_base_layer=False, strict=False):
     from peft.tuners.lora import LoraLayer  # peft imports bitsandbytes, which initializes CUDA
     # A protected descendant also prevents sharing its entire parent container.
+    # strict only shares modules and parameters whose values are equal, or whose target is a meta placeholder.
     for key, src_submodule in src_module._modules.items():
         if key in tgt_module._modules:
             if (tie_tgt_lora_base_layer
@@ -165,25 +183,29 @@ def tie_untrained_submodules(tgt_module, src_module, tie_tgt_lora_base_layer=Fal
                         getattr(m, 'lakonlab_no_tie', False)
                         for module in (tgt_module._modules[key]._modules['base_layer'], src_submodule)
                         for m in module.modules()) \
-                        and all_shapes_equal(tgt_module._modules[key]._modules['base_layer'], src_submodule):
+                        and all_shapes_equal(tgt_module._modules[key]._modules['base_layer'], src_submodule) \
+                        and (not strict or all_values_equal(
+                            tgt_module._modules[key]._modules['base_layer'], src_submodule)):
                     tgt_module._modules[key]._modules['base_layer'] = src_submodule
                 else:
                     tie_untrained_submodules(
-                        tgt_module._modules[key]._modules['base_layer'], src_submodule, tie_tgt_lora_base_layer)
+                        tgt_module._modules[key]._modules['base_layer'], src_submodule, tie_tgt_lora_base_layer,
+                        strict)
                     tie_untrained_root_params(
-                        tgt_module._modules[key]._modules['base_layer'], src_submodule)
+                        tgt_module._modules[key]._modules['base_layer'], src_submodule, strict)
             else:
                 if all_frozen((tgt_module._modules[key], src_submodule)) and not any(
                         getattr(m, 'lakonlab_no_tie', False)
                         for module in (tgt_module._modules[key], src_submodule)
                         for m in module.modules()) \
-                        and all_shapes_equal(tgt_module._modules[key], src_submodule):
+                        and all_shapes_equal(tgt_module._modules[key], src_submodule) \
+                        and (not strict or all_values_equal(tgt_module._modules[key], src_submodule)):
                     tgt_module._modules[key] = src_submodule
                 else:
                     tie_untrained_submodules(
-                        tgt_module._modules[key], src_submodule, tie_tgt_lora_base_layer)
+                        tgt_module._modules[key], src_submodule, tie_tgt_lora_base_layer, strict)
                     tie_untrained_root_params(
-                        tgt_module._modules[key], src_submodule)
+                        tgt_module._modules[key], src_submodule, strict)
 
 
 def _shares_storage(a, b):

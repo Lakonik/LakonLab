@@ -313,6 +313,8 @@ class GaussianFlow(nn.Module):
         sampler = self._build_sampler(x_t, cfg)
         timesteps = sampler.timesteps
 
+        x_t = timesteps[0] / self.num_timesteps * x_t
+
         pbar = tqdm_cls(None, total=len(timesteps)) if show_pbar else tqdm.tqdm(disable=True)
 
         step_id = -1

@@ -121,6 +121,7 @@ class BaseDiffusion(BaseModel):
                  tie_teacher=False,
                  teacher_2=None,
                  tie_teacher_2=False,
+                 strict_tie=False,
                  discriminator=None,
                  patch_size=1,
                  inference_only=False,
@@ -141,10 +142,10 @@ class BaseDiffusion(BaseModel):
             self.teacher_2 = build_module(teacher_2)
             if self.teacher is not None:
                 if tie_teacher_2:
-                    tie_untrained_submodules(self.teacher_2, self.teacher, tie_tgt_lora_base_layer=True)
+                    tie_untrained_submodules(
+                        self.teacher_2, self.teacher, tie_tgt_lora_base_layer=True, strict=strict_tie)
                 untie_all_parameters(
                     self.teacher_2, self.teacher, untie_tgt_lora_base_layer=True, preserve_tied=tie_teacher_2)
-            self.teacher_2.requires_grad_(False)
         else:
             self.teacher_2 = None
 
@@ -153,7 +154,7 @@ class BaseDiffusion(BaseModel):
         self.diffusion = build_module(diffusion)
         if self.teacher is not None:
             if tie_teacher:
-                tie_untrained_submodules(self.diffusion, self.teacher, tie_tgt_lora_base_layer=True)
+                tie_untrained_submodules(self.diffusion, self.teacher, tie_tgt_lora_base_layer=True, strict=strict_tie)
             untie_all_parameters(
                 self.diffusion, self.teacher, untie_tgt_lora_base_layer=True, preserve_tied=tie_teacher)
 
@@ -264,18 +265,14 @@ class BaseDiffusion(BaseModel):
 
     def train_minibatch(self, data, loss_scaler=None, running_status=None):
         bs, diffusion_args, diffusion_kwargs = self._prepare_train_minibatch_args(data, running_status)
-        discriminator = self.discriminator
-        disable_g_loss = False
-        if discriminator is not None and not is_warmup():
-            iteration = 0 if running_status is None else running_status['iteration']
-            if iteration < self.train_cfg.get('gan_start_iter', 0):
-                discriminator = None
-            # Optional discriminator-only warmup before the generator sees the GAN loss.
-            disable_g_loss = iteration < self.train_cfg.get('g_loss_start_iter', 0)
-
         log_vars = train_fwd_bwd(
             self.diffusion, diffusion_args, diffusion_kwargs, loss_scaler,
-            discriminator=discriminator, disable_g_loss=disable_g_loss)
+            discriminator=self.discriminator
+            if is_warmup() or running_status['iteration'] >= self.train_cfg.get('gan_start_iter', 0)
+            else None,
+            # optional discriminator-only warmup before the generator sees the GAN loss
+            disable_g_loss=not is_warmup() and running_status['iteration'] < self.train_cfg.get('g_loss_start_iter', 0),
+        )
         return log_vars, bs
 
     def _get_clamp_denoised_callback(self):

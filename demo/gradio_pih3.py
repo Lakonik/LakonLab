@@ -76,20 +76,14 @@ def parse_args():
 ADAPTER_REPO = 'Lakonik/pi-H3'
 MAX_TOKENS = 2 ** 17
 
-DEFAULT_PROMPT = ('integrated_multimodal_description: [Shot 1] Live-action, handheld smartphone selfie video, a close '
-                  "medium shot with the camera held at arm's length slightly above eye level, a young man in an orange "
-                  'beanie and a green rain jacket fills the left 40 percent of the frame and looks straight into the '
-                  'lens. Behind him, a lakeside campsite glows at golden hour, with a yellow tent at the right edge of '
-                  'the background and a dark treeline above the shore. The camera shakes slightly. The young man with '
-                  'a cheerful, breathy voice (S1) says: <d>[English] Day two of camping, and the vibes are '
-                  'immaculate.</d> While he speaks without noticing, a large brown bear steps out of the treeline in '
-                  'the right background and walks along the shore toward the camera, growing larger in the frame. It '
-                  'stops directly behind him and lowers its huge head onto his shoulder nearest the right edge of the '
-                  'frame, so that its snout reaches into the right half of the frame beside his ear. His smile freezes '
-                  'in place and his eyes slide sideways toward the bear without his head moving.\n\noverall_soundscape: '
-                  'Wind hisses across the lake while gravel crunches under heavy, slow paws. The bear lets out a long, '
-                  'warm huff beside the microphone and his nylon jacket rustles as he goes rigid.\n\nnon_diegetic_music: '
-                  'N/A')
+DEFAULT_PROMPT = ('integrated_multimodal_description: [Shot 1] Live-action, epic cinematic, a slow push-in through a '
+                  'dim, dusty server room overgrown with thick cobwebs, a single ancient computer monitor glowing at '
+                  'the center of the frame showing a progress bar stuck at "99%", a skeleton in an office chair '
+                  'slumped in front of it with one bony finger still on the mouse, dust drifting through a shaft of '
+                  'cold light. A deep, gravelly movie-trailer narrator (S1) says off-screen: <d>[English] In a world '
+                  'where your render outlived you...</d>\n\noverall_soundscape: A low electrical hum, the slow creak '
+                  'of the office chair, and a single cooling fan rattling and winding down.\n\nnon_diegetic_music: '
+                  'Ominous low brass and taiko drums build slowly.')
 
 
 def canvas_size(aspect_ratio, num_pixels, multiple=32):
@@ -107,7 +101,8 @@ _source_hash = functools.cache(lambda path: hashlib.sha1(open(path, 'rb').read()
 def aot_compile_block(block, example_inputs, dynamic_shapes, name):
     """Regional AOTInductor compilation of a block: one export (dynamic in dynamic_shapes) and compile per distinct
     block layout, cached on disk, run by the block on its own weights in place. A layout covers what the export bakes
-    in: the source files of the block's module classes, of its attention backend and of this function, the scalar
+    in: the source files of the block's module classes (the class source for classes defined in this file, so that
+    edits elsewhere in it keep the cache), of its attention backend and of this function, the scalar
     attributes (and containers of scalars, e.g. LoRA scaling) of its modules and attention processor, its tensors'
     shapes and dtypes, and the example inputs' non-tensor values, tensor shapes and dtypes and dynamic shapes. Python
     helpers that a forward calls from other files are not covered."""
@@ -120,7 +115,8 @@ def aot_compile_block(block, example_inputs, dynamic_shapes, name):
     backends = {_AttentionBackendRegistry._backends[AttentionBackendName(
         getattr(p, '_attention_backend', None) or _AttentionBackendRegistry.get_active_backend()[0])]
         for p in processors}
-    files = {inspect.getsourcefile(cls) for m in modules for cls in type(m).__mro__ if cls is not object}
+    classes = {cls for m in modules for cls in type(m).__mro__ if cls is not object}
+    files = {inspect.getsourcefile(cls) for cls in classes if cls.__module__ != __name__}
     files |= {inspect.getsourcefile(backend) for backend in backends}
     files |= {inspect.getsourcefile(dispatch_attention_fn), inspect.getsourcefile(attention_ops)}
     settings = [(type(m).__qualname__, sorted((k, repr(v)) for k, v in vars(m).items() if scalar(v)))
@@ -131,7 +127,9 @@ def aot_compile_block(block, example_inputs, dynamic_shapes, name):
     inputs = [(tuple(v.shape), str(v.dtype)) if isinstance(v, torch.Tensor) else repr(v)
               for v in torch.utils._pytree.tree_leaves(example_inputs)]
     layout = [torch.__version__, torch.cuda.get_device_name(device), inspect.getsource(aot_compile_block), settings,
-              sorted((f, _source_hash(f)) for f in files), inputs, repr(dynamic_shapes)] + [
+              sorted((f, _source_hash(f)) for f in files),
+              sorted(inspect.getsource(cls) for cls in classes if cls.__module__ == __name__),
+              inputs, repr(dynamic_shapes)] + [
         (k, tuple(v.shape), str(v.dtype)) for k, v in sorted(constants.items())]
     path = os.path.join(LAKONLAB_CACHE, 'aot', f'{name}_{hashlib.sha1(repr(layout).encode()).hexdigest()[:16]}.pt2')
     if not os.path.exists(path):
@@ -286,14 +284,8 @@ def main():
     quantize_frozen_linears(base_pipe.text_encoder, exclude_keys=['lm_head'])  # layer by layer, before .cuda()
     base_pipe.transformer.requires_grad_(False).cuda()  # the adapters are loaded onto the base weights' device
 
-    scheduler_2step = FlowEulerODEScheduler(
-        num_train_timesteps=1, shift=12.0, max_raw_t=0.93, final_step_size_scale=0.6)
-    audio_scheduler_2step = FlowEulerODEScheduler(
-        num_train_timesteps=1, shift=3.0, max_raw_t=0.93, final_step_size_scale=0.6)
-    scheduler_4step = FlowEulerODEScheduler(
-        num_train_timesteps=1, shift=12.0, max_raw_t=0.96, final_step_size_scale=0.6)
-    audio_scheduler_4step = FlowEulerODEScheduler(
-        num_train_timesteps=1, shift=3.0, max_raw_t=0.96, final_step_size_scale=0.6)
+    scheduler = FlowEulerODEScheduler(num_train_timesteps=1, shift=12.0, max_raw_t=1.0, final_step_size_scale=0.5)
+    audio_scheduler = FlowEulerODEScheduler(num_train_timesteps=1, shift=3.0, max_raw_t=1.0, final_step_size_scale=0.5)
     components = {name: getattr(base_pipe, name) for name in ['vae', 'audio_vae', 'transformer']}
 
     # the text encoder runs in its own pipeline, so it can sit on a second GPU
@@ -309,20 +301,20 @@ def main():
         text_encoder=base_pipe.text_encoder, tokenizer=base_pipe.tokenizer, processor=base_pipe.processor)
 
     pipe_2step = blocks.init_pipeline('multimodalart/MiniMax-H3-Pruned')
-    pipe_2step.update_components(**components, scheduler=scheduler_2step, audio_scheduler=audio_scheduler_2step)
-    load_lakonlab_adapter(pipe_2step, ADAPTER_REPO, subfolder='pi_h3_2step_adapter')
+    pipe_2step.update_components(**components, scheduler=scheduler, audio_scheduler=audio_scheduler)
+    load_lakonlab_adapter(pipe_2step, ADAPTER_REPO, subfolder='pi_h3_1_5_2step_adapter')
 
     pipe_4step = blocks.init_pipeline('multimodalart/MiniMax-H3-Pruned')
-    pipe_4step.update_components(**components, scheduler=scheduler_4step, audio_scheduler=audio_scheduler_4step)
-    load_lakonlab_adapter(pipe_4step, ADAPTER_REPO, subfolder='pi_h3_4step_adapter')
+    pipe_4step.update_components(**components, scheduler=scheduler, audio_scheduler=audio_scheduler)
+    load_lakonlab_adapter(pipe_4step, ADAPTER_REPO, subfolder='pi_h3_1_5_4step_adapter')
 
     pipe_2step_dwd = dwd_blocks.init_pipeline('multimodalart/MiniMax-H3-Pruned')
-    pipe_2step_dwd.update_components(**components, scheduler=scheduler_2step, audio_scheduler=audio_scheduler_2step)
-    load_lakonlab_adapter(pipe_2step_dwd, ADAPTER_REPO, subfolder='pi_h3_2step_dwd_adapter')
+    pipe_2step_dwd.update_components(**components, scheduler=scheduler, audio_scheduler=audio_scheduler)
+    load_lakonlab_adapter(pipe_2step_dwd, ADAPTER_REPO, subfolder='pi_h3_1_5_2step_dwd_adapter')
 
     pipe_4step_dwd = dwd_blocks.init_pipeline('multimodalart/MiniMax-H3-Pruned')
-    pipe_4step_dwd.update_components(**components, scheduler=scheduler_4step, audio_scheduler=audio_scheduler_4step)
-    load_lakonlab_adapter(pipe_4step_dwd, ADAPTER_REPO, subfolder='pi_h3_4step_dwd_adapter')
+    pipe_4step_dwd.update_components(**components, scheduler=scheduler, audio_scheduler=audio_scheduler)
+    load_lakonlab_adapter(pipe_4step_dwd, ADAPTER_REPO, subfolder='pi_h3_1_5_4step_dwd_adapter')
 
     pipe_2step.transformer.requires_grad_(False)
     pipe_4step.transformer.requires_grad_(False)
@@ -454,7 +446,7 @@ def main():
             megapixels=megapixels, height=height, width=width, num_frames=num_frames, fps=24,
             first_frame=None if image is None else hashlib.sha256(image.tobytes()).hexdigest(),
             last_frame=None if last_image is None else hashlib.sha256(last_image.tobytes()).hexdigest(),
-            adapter=f'{ADAPTER_REPO}/pi_h3_{steps}step{"_dwd" if remove_decoder else ""}_adapter',
+            adapter=f'{ADAPTER_REPO}/pi_h3_1_5_{steps}step{"_dwd" if remove_decoder else ""}_adapter',
             attention=args.attention, dense_backend=args.dense_backend, refiner_backend=refiner_backend, aot=args.aot,
             **({k: v for k, v in vars(args).items() if k.startswith('sol_') and k not in ('sol_aot', 'sol_precompile')}
                if args.attention == 'sol' else {}))
@@ -469,7 +461,7 @@ def main():
                    title='pi-H3 Demo'
                    ) as demo:
 
-        md_txt = '# pi-H3 Demo 1.0\n\n' \
+        md_txt = '# pi-H3 Demo 1.5\n\n' \
                  'The fastest MiniMax H3 video model: 2 or 4 steps, direct pixel output without a video VAE decoder. ' \
                  'Accelerated by **pi-Flow V2** and **[DWD](https://hanshengchen.com/dwd/)** ' \
                  '(**D**ecoding **W**ithout a **D**ecoder). ' \
