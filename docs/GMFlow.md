@@ -117,13 +117,13 @@ Download [ILSVRC2012_img_train.tar](https://www.image-net.org/challenges/LSVRC/2
 │       │   …
 │       ├── imagenet1000_clsidx_to_labels.txt
 │       ├── train.txt
-|       …
+│       …
 ├── lakonlab/
 ├── tools/
 …
 ```
 
-Run the following command to prepare the ImageNet dataset using DDP on 1 node with 8 GPUs
+Run the following command to prepare the ImageNet dataset using DDP on 1 node with 8 GPUs:
 
 ```bash
 torchrun --nnodes=1 --nproc_per_node=8 tools/datasets/cache_imagenet_data.py configs/gmflow/gmdit_k8_imagenet_8gpus.py --random-flip --launcher pytorch --diff_seed

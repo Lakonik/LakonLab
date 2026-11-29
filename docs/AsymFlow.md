@@ -121,7 +121,7 @@ python demo/gradio_asymflux2_klein.py --share
 
 ### ImageNet Training
 
-Before training, Download [ILSVRC2012_img_train.tar](https://www.image-net.org/challenges/LSVRC/2012/2012-downloads.php) and the [metadata](http://dl.caffe.berkeleyvision.org/caffe_ilsvrc12.tar.gz). Extract the downloaded archives according to the following folder tree (or use symlinks).
+Before training, download [ILSVRC2012_img_train.tar](https://www.image-net.org/challenges/LSVRC/2012/2012-downloads.php) and the [metadata](http://dl.caffe.berkeleyvision.org/caffe_ilsvrc12.tar.gz). Extract the downloaded archives according to the following folder tree (or use symlinks).
 ```
 ./
 ├── configs/
@@ -136,7 +136,7 @@ Before training, Download [ILSVRC2012_img_train.tar](https://www.image-net.org/c
 │       │   …
 │       ├── imagenet1000_clsidx_to_labels.txt
 │       ├── train.txt
-|       …
+│       …
 ├── lakonlab/
 ├── tools/
 …
