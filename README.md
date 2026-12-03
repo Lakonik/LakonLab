@@ -139,6 +139,15 @@ uv pip install -e '.[sol]' --no-build-isolation
 
 With a CUDA 13 build of PyTorch, also add `'nvidia-cutlass-dsl[cu13]'` to that command to install the CUDA 13 CuTe runtime (see the [CuTe DSL installation guide](https://docs.nvidia.com/cutlass/latest/media/docs/pythonDSL/quick_start.html#installation)).
 
+### Running Tests
+
+The tests in [tests](tests) run on CPU and need no model downloads. They check that every config refers to registered classes, and run a training step and a sampling step of the GMFlow checkerboard model.
+
+```bash
+uv pip install pytest
+python -m pytest tests
+```
+
 ## Codebase
 
 <img src="docs/assets/lakonlab.png" width="200"  alt=""/>
