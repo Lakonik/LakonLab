@@ -141,7 +141,7 @@ python demo/gradio_gmflux2.py --share  # GM-FLUX.2 elastic inference for image g
 ## Toy Models
 To aid understanding, we provide minimal toy model training scripts that overfit the teacher behavior on a fixed initial noise using a static GMFlow policy (without student network). 
 
-Run the following command to distill a toy model from a ImageNet DiT (REPA):
+Run the following command to distill a toy model from an ImageNet DiT (REPA):
 ```bash
 python demo/train_piflow_dit_imagenet_toymodel.py
 ```

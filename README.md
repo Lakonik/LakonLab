@@ -106,7 +106,7 @@ source .venv/bin/activate
 # Install the build tool required by --no-build-isolation
 uv pip install "setuptools<74"
 
-# Install Pytorch. Goto https://pytorch.org/get-started/previous-versions/ to select the appropriate version
+# Install PyTorch. Go to https://pytorch.org/get-started/previous-versions/ to select the appropriate version
 uv pip install torch==2.10.0 torchvision==0.25.0 --index-url https://download.pytorch.org/whl/cu128
 
 # Install LakonLab in editable mode
