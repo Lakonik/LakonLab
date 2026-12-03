@@ -123,7 +123,7 @@ def gm1d_inverse_cdf(
 
     if backward_steps > 0:  # fallback to pytorch implementation, which supports autograd but is slower
         clamp_range = max_step_size * gm1d['logstds'].exp()
-        for i in range(n_steps):
+        for i in range(backward_steps):
             cur_pdfs, cur_cdfs = gm1d_pdf_cdf(gm1d, samples)  # (bs, *, n_samples, h, w)
             delta = 0.5 * (cur_cdfs - scaled_cdfs) / cur_pdfs.clamp(min=eps)  # (bs, *, n_samples, h, w)
             delta = torch.maximum(torch.minimum(delta, clamp_range), -clamp_range)

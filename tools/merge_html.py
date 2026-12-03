@@ -1,4 +1,5 @@
 import argparse
+from itertools import zip_longest
 from lakonlab.utils.io_utils import FileClient
 from lakonlab.ui.media_viewer.grid_tools import (
     parse_html, grid_html
@@ -50,7 +51,10 @@ def main():
     ea = [(d, s, f"[{tag_a}] {c}") for d, s, c in parse_html(args.html_a)]
     eb = [(d, s, f"[{tag_b}] {c}") for d, s, c in parse_html(args.html_b)]
 
-    merged = [e for chunk in zip(ea, eb) for e in chunk]
+    if len(ea) != len(eb):
+        print(f"Warning: grids have different sizes ({len(ea)} vs {len(eb)}); "
+              "unpaired entries are appended at the end")
+    merged = [e for chunk in zip_longest(ea, eb) for e in chunk if e is not None]
     html = grid_html(
         merged,
         inline_assets=True
