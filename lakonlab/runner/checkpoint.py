@@ -537,7 +537,12 @@ def write_checkpoint_to_file(checkpoint, filepath, create_symlink=False, after_s
 
         if create_symlink:
             dst_file = osp.join(osp.dirname(filepath), 'latest.pth')
-            mmcv.symlink(osp.basename(filepath), dst_file)
+            try:
+                mmcv.symlink(osp.basename(filepath), dst_file)
+            except OSError:
+                # Symlinks need extra privileges on Windows and are not supported
+                # by some filesystems; fall back to a copy, as mmcv does on Windows
+                shutil.copy(filepath, dst_file)
 
     if after_save_hook is not None:
         after_save_hook()

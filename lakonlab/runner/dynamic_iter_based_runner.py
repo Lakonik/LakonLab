@@ -474,6 +474,8 @@ class DynamicIterBasedRunner(IterBasedRunner):
                resume_optimizer=True,
                resume_loss_scaler=True,
                map_location='default'):
+        if map_location == 'default' and not torch.cuda.is_available():
+            map_location = 'cpu'
         if map_location == 'default':
             device_id = torch.cuda.current_device()
             checkpoint = self.load_checkpoint(
